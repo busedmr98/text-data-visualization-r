@@ -1,0 +1,322 @@
+---
+title: "Untitled"
+author: "Buse Demir"
+date: "15 12 2023"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# DATA SET
+
+```{r}
+bipolar_2019 <- read_csv("reddit/bipolar_2019.csv")
+bipolar_2020 <- read_csv("reddit/bipolar_2020.csv")
+bipolar<-rbind(bipolar_2019,bipolar_2020)
+bipolar$subreddit[bipolar$subreddit == "bipolarreddit"] <- "bipolar"
+```
+
+#Bipolar
+```{r}
+head(bipolar)
+
+```
+
+
+```{r}
+
+## Kullanici İsimleri ve tarih Cıkarildi
+bipolar<-bipolar[,-2:-3]
+
+bpd_2019 <- read_csv("reddit/bpd_2019.csv")
+bpd_2020 <- read_csv("reddit/bpd_2020.csv")
+bpd<-rbind(bpd_2019,bpd_2020)
+```
+
+# Borderline
+```{r}
+head(bpd)
+
+```
+
+```{r}
+bpd<-bpd[,-2:-3]
+
+
+bb<-rbind(bipolar,bpd)
+```
+
+
+
+
+
+```{r}
+corpus1 <- iconv(bipolar$post)
+corpus1<- Corpus(VectorSource(corpus1))
+corpus1 <- tm_map(corpus1, tolower) # Büyük harfleri küçük yapma
+```
+
+```{r}
+corpus1<- tm_map(corpus1, removePunctuation) ## Noktalama işaretlerini silme
+
+```
+
+
+```{r message=FALSE, warning=FALSE, include=FALSE}
+corpus1 <- tm_map(corpus1, removeNumbers) ## Rakamları silme
+
+```
+
+```{r message=FALSE, warning=FALSE, include=FALSE}
+cleanset1 <- tm_map(corpus1, removeWords, stopwords('english'))
+```
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+removeURL1 <- function(x) gsub('http[[:alnum:]]*', '', x)
+cleanset1 <- tm_map(cleanset1, content_transformer(removeURL1))## linkleri silme
+```
+
+```{r}
+#A Term-Document Matrix (TDM) is a mathematical matrix used in the field of text mining and natural language processing (NLP) to represent the frequency of terms that occur in a collection of documents. In a TDM, rows typically correspond to terms (e.g., words or phrases), and columns represent documents within the corpus (the collection of text documents being analyzed). Each entry in the matrix denotes the frequency or occurrence of a term in a document, providing a structured way to analyze textual data.
+corpus1 <- tm_map(cleanset1, stemDocument)
+tdm1 <- TermDocumentMatrix(corpus1)
+tdm1 <- as.matrix(tdm1)
+tdm1[1:10, 1:20]
+```
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+w1 <- rowSums(tdm1)
+w1 <- subset(w1, w1>=25)
+barplot(w1,
+        las = 2,
+        col = rainbow(50))
+
+```
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+library(wordcloud)
+w1 <- sort(rowSums(tdm1), decreasing = TRUE)
+set.seed(222)
+wordcloud(words = names(w1),
+          freq = w1,
+          max.words = 150,
+          random.order = F,
+          min.freq = 5,
+          colors = brewer.pal(8, 'Dark2'),
+          scale = c(5, 0.3),
+          rot.per = 0.7)
+
+```
+
+```{r eval=FALSE, message=FALSE, warning=FALSE, include=FALSE}
+library(syuzhet)
+library(lubridate)
+library(ggplot2)
+library(scales)
+library(reshape2)
+library(dplyr)
+library(sentimentr)
+```
+
+```{r eval=FALSE, message=FALSE, warning=FALSE, include=FALSE}
+require(plyr)
+require(dplyr)
+library(tibble)
+```
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+library(tibble)
+library(textdata)
+library(stringr)
+library(dplyr)
+library(plyr)
+get_sentiments("bing") # negatif pozitif
+get_sentiments("afinn") # -5 5 arası
+get_sentiments("nrc") # kelimelrin içerdiği duygular fear happy anger
+post1<-bipolar[,-c(1)] # sadece text içeren sütun kaldı
+dataword1<-post1 %>% dplyr:: mutate(linenumber=row_number())%>% unnest_tokens(word,post) # cümleler  kelimeler halinde ayrılmıştır.
+
+
+word<-c('ı',"ı'm" ,"ı'll","ı'd","ıs","ıt", "ıf","ı'v","ı’ve","ı’m","ı've", "ım","im","1","2","3","4","5","10","100", "https","lol","ıt's","ım","haha","tho","fuck","fucked","fcked","fucking","fucks","fuckup","dick",'shit',"shitty","bullshit","shittiest","fuckıng","fuckın","fuckin","fucker","fuck.gif","motherfucker","bitches","bitching", "bitch","damn") 
+lexicon<-c("CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE") #Küfürler ve sözlükte olmayan bazı kelimeler stop_word sözlüğündeki kelimelerle birlikte çıkarılmıştır
+curse_words1<-data.frame(word,lexicon)
+stop_words_curse1<-rbind(stop_words,curse_words1) 
+
+
+```
+
+
+```{r echo=TRUE, message=FALSE, warning=FALSE}
+cleandata1<-dataword1 
+cleandata1<-cleandata1 %>% anti_join(stop_words_curse1)
+cleandata1 %>% dplyr::count(word,sort=TRUE)
+```
+### Pozitif/Negatif kelimelerin ayrıldığı kelime bulutu
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+library(reshape2)
+cleandata1%>% inner_join(get_sentiments("afinn"))%>%
+  inner_join(get_sentiments("bing"))%>% 
+  inner_join(get_sentiments("nrc"))%>%
+  anti_join(stop_words)%>% dplyr::count(word,sentiment,sort=T)%>%acast(word~sentiment,value.var="n",fill=0)%>%
+  comparison.cloud(colors = c("red","blue"),max.words = 50) #50 tane
+```
+
+
+
+```{r echo=TRUE, message=FALSE, warning=FALSE}
+sentiments1<-cleandata1 %>%inner_join(get_sentiments("bing"))%>% dplyr::count(word,sentiment,sort=TRUE)
+head(sentiments1)
+sentiment_pos1<-subset(sentiments,sentiment=="positive")
+sentiment_neg1<-subset(sentiments,sentiment=="negative")
+```
+
+```{r echo=TRUE, message=FALSE, warning=FALSE}
+set.seed(2022)
+positive_score1<-aggregate(n~sentiment,data=sentiment_pos1,sum)
+
+negative_score1<-aggregate(n~sentiment,data=sentiment_neg1,sum)
+ratio1<-(positive_score1$n/negative_score1$n) ## %35 negatif duygular ağırlıklı
+```
+
+
+### BPD
+
+```{r}
+corpus2 <- iconv(bpd$post)
+corpus2<- Corpus(VectorSource(corpus2))
+corpus2 <- tm_map(corpus2, tolower) # Büyük harfleri küçük yapma
+```
+
+```{r}
+corpus2<- tm_map(corpus2, removePunctuation) ## Noktalama işaretlerini silme
+
+```
+
+
+```{r message=FALSE, warning=FALSE, include=FALSE}
+corpus2 <- tm_map(corpus2, removeNumbers) ## Rakamları silme
+
+```
+
+```{r message=FALSE, warning=FALSE, include=FALSE}
+cleanset2 <- tm_map(corpus2, removeWords, stopwords('english'))
+```
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+removeURL2 <- function(x) gsub('http[[:alnum:]]*', '', x)
+cleanset2 <- tm_map(cleanset2, content_transformer(removeURL2))## linkleri silme
+```
+
+```{r}
+memory.size() ### Checking your memory size
+memory.limit() ## Checking the set limit
+memory.limit(size=56000) ### 
+corpus2<- tm_map(cleanset2, stemDocument)
+tdm2 <- TermDocumentMatrix(corpus2)
+tdm2 <- as.matrix(tdm2)
+tdm2[1:10, 1:20]
+```
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+w2 <- rowSums(tdm2)
+w2 <- subset(w2, w2>=25)
+barplot(w2,
+        las = 2,
+        col = rainbow(50))
+
+```
+
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+library(wordcloud)
+w2 <- sort(rowSums(tdm2), decreasing = TRUE)
+set.seed(222)
+wordcloud(words = names(w2),
+          freq = w2,
+          max.words = 150,
+          random.order = F,
+          min.freq = 5,
+          colors = brewer.pal(8, 'Dark2'),
+          scale = c(5, 0.3),
+          rot.per = 0.7)
+
+```
+
+```{r eval=FALSE, message=FALSE, warning=FALSE, include=FALSE}
+library(syuzhet)
+library(lubridate)
+library(ggplot2)
+library(scales)
+library(reshape2)
+library(dplyr)
+library(sentimentr)
+```
+
+```{r eval=FALSE, message=FALSE, warning=FALSE, include=FALSE}
+require(plyr)
+require(dplyr)
+library(tibble)
+```
+
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+library(tibble)
+library(textdata)
+library(stringr)
+library(dplyr)
+library(plyr)
+get_sentiments("bing") # negatif pozitif
+get_sentiments("afinn") # -5 5 arası
+get_sentiments("nrc") # kelimelrin içerdiği duygular fear happy anger
+post2<-bpd[,-c(1)] # sadece text içeren sütun kaldı
+dataword2<-post2 %>% dplyr:: mutate(linenumber=row_number())%>% unnest_tokens(word,post) # cümleler  kelimeler halinde ayrılmıştır.
+
+
+word<-c('ı',"ı'm" ,"ı'll","ı'd","ıs","ıt", "ıf","ı'v","ı’ve","ı’m","ı've", "ım","im","1","2","3","4","5","10","100", "https","lol","ıt's","ım","haha","tho","fuck","fucked","fcked","fucking","fucks","fuckup","dick",'shit',"shitty","bullshit","shittiest","fuckıng","fuckın","fuckin","fucker","fuck.gif","motherfucker","bitches","bitching", "bitch","damn") 
+lexicon<-c("CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE","CURSE") #Küfürler ve sözlükte olmayan bazı kelimeler stop_word sözlüğündeki kelimelerle birlikte çıkarılmıştır
+curse_words2<-data.frame(word,lexicon)
+stop_words_curse2<-rbind(stop_words,curse_words2) 
+
+
+```
+
+
+```{r echo=TRUE, message=FALSE, warning=FALSE}
+cleandata2<-dataword2 
+cleandata2<-cleandata2 %>% anti_join(stop_words_curse2)
+cleandata2 %>% dplyr::count(word,sort=TRUE)
+```
+### Pozitif/Negatif kelimelerin ayrıldığı kelime bulutu
+```{r echo=FALSE, message=FALSE, warning=FALSE}
+library(reshape2)
+cleandata2%>% inner_join(get_sentiments("afinn"))%>%
+  inner_join(get_sentiments("bing"))%>% 
+  inner_join(get_sentiments("nrc"))%>%
+  anti_join(stop_words)%>% dplyr::count(word,sentiment,sort=T)%>%acast(word~sentiment,value.var="n",fill=0)%>%
+  comparison.cloud(colors = c("red","blue"),max.words = 50) #50 tane
+```
+
+
+
+```{r echo=TRUE, message=FALSE, warning=FALSE}
+sentiments2<-cleandata2 %>%inner_join(get_sentiments("bing"))%>% dplyr::count(word,sentiment,sort=TRUE)
+head(sentiments2)
+sentiment_pos2<-subset(sentiments,sentiment=="positive")
+sentiment_neg2<-subset(sentiments,sentiment=="negative")
+```
+
+
+
+
+```{r echo=TRUE, message=FALSE, warning=FALSE}
+set.seed(2022)
+positive_score2<-aggregate(n~sentiment,data=sentiment_pos2,sum)
+
+negative_score2<-aggregate(n~sentiment,data=sentiment_neg2,sum)
+ratio2<-(positive_score2$n/negative_score2$n) ## %35 negatif duygular ağırlıklı
+```
+
